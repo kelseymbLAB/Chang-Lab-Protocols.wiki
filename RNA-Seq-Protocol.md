@@ -18,6 +18,9 @@ Set your working directory and load your libraries
 setwd('/your/wd/here')
 library(DESeq2)
 library(ggplot2)
+library(dplyr)
+library(pheatmap)
+library(RColorBrewer)
 ```
 
 Load count matrix and meta data
@@ -45,4 +48,9 @@ nrow(deMat)
 Use Variance Stabilizing Transformation for count normalization. Blind should = False to utilize the experimental design (aka design =)
 ```
 vsd <- vst(deMat, blind = FALSE)
+```
+
+Generate Euclidean distances to measure similarity between samples
+```
+
 ```
