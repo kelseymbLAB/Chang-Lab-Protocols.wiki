@@ -10,3 +10,18 @@ Metadata File:
 * Row 1 contains variable names (treatment/condition/cell type/etc)
 * Column 1 contains Sample IDs. Column 2 contains SampleIDs again under variable name (SampleIDs)
 * Samples are rows, so each sample's unique conditions are then placed in its row under the corresponding variable name
+
+We will be using DESeq2 to analyze our data and ggplot2 for visualization
+
+Set your working directory and load your libraries
+```
+setwd('/your/wd/here')
+library(DESeq2)
+library(ggplot2)
+```
+
+Load count matrix and meta data
+```
+countdata <- read.csv("LactoRNAseqCountFile_manuscript.csv", row.names = 1)
+meta <- read.csv('LGG_RNASeq_meta.csv', row.names = 1)
+```
