@@ -25,3 +25,10 @@ Load count matrix and meta data
 countdata <- read.csv("LactoRNAseqCountFile_manuscript.csv", row.names = 1)
 meta <- read.csv('LGG_RNASeq_meta.csv', row.names = 1)
 ```
+
+Generate your DESeq object from your data. The 'design = ~' arguement is used to explain how the gene counts depend on the variables in your metadata. design = ~ variable1 + variable2 + variable3 etc includes multiple variables, while you can use design = ` variable1:variable2 to include the interaction between variables
+```
+deMat <- DESeqDataSetFromMatrix(countData = countdata,
+                                colData = meta,
+                                design = ~ media)
+```
