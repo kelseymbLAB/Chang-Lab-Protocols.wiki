@@ -32,3 +32,17 @@ deMat <- DESeqDataSetFromMatrix(countData = countdata,
                                 colData = meta,
                                 design = ~ media)
 ```
+
+Remove gene rows with minimal information, i.e. counts less than 10, for a minimal number of samples. Choose a minimal number of samples by identifying your smallest group size. There are 4 samples in each of my groups, so I picked 4.
+```
+nrow(deMat)
+smallestGroupSize <- 4
+keep <- rowSums(counts(deMat) >= 10) >= smallestGroupSize
+deMat <- deMat[keep,]
+nrow(deMat)
+```
+
+Use Variance Stabilizing Transformation for count normalization. Blind should = False to utilize the experimental design (aka design =)
+```
+vsd <- vst(deMat, blind = FALSE)
+```
