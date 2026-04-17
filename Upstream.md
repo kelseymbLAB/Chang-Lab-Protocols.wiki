@@ -15,7 +15,7 @@ First, we need to build a Bowtie2 index to allow Bowtie2 to quickly map our read
 bowtie2-build GCF_000026505.1_ASM2650v1_genomic.fna LGG_index
 ```
 
-We then need to download our sample data and arrange it to be read by the align script. 
+We then need to download our sample data and arrange it to be read by the align script. The files will likely have the same sample name and then _1/_2 to denote t
 Once the LGG_index is generated, submit the align.sh script to Slurm to align the paired reads and generate .bam files. Before submitting, change the #SBATCH --array= line to = the number of sample .fastq.gz you are working with 
 ```
 sbatch align.sh
