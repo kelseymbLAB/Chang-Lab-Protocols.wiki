@@ -1,8 +1,22 @@
+Welcome to the FASTQ to Figure RNA-Seq analysis pipeline for the Chang Lab!
+
+This pipeline was built for Prokaryotic transcriptomic analysis using data from the (insert citation here) paper on LGG, and SRA data found at  https://www.ncbi.nlm.nih.gov/sra/PRJNA907027. If you're using a different Prokaryote, just switch out the reference files to your microbe of interest.
+
+To begin this pipeline, you must have the following files downloaded to the same directory:
+* **Reference genome FASTA .fna**
+* **Reference annotation features .gtf**
+* **Paired end sample sequence .fastq.gz**
+
+_This pipeline was built to utilize an HPC with Slurm and Bowtie2 installed. Bowtie2 was utilized for this pipeline because it is splice-unaware._
+
+
+First, we need to build a Bowtie2 index to allow Bowtie2 to quickly map our reads. The .fna file you downloaded contains the genomic sequence used for this process.
 ```
 bowtie2-build GCF_000026505.1_ASM2650v1_genomic.fna LGG_index
 ```
 
-Once the LGG_index is generated, submit the align.sh script to slurm to align the paired reads and generate .bam files. We are using bowtie2 for alignment because it is meant for 
+We then need to download our sample data and arrange it to be read by the align script. 
+Once the LGG_index is generated, submit the align.sh script to Slurm to align the paired reads and generate .bam files. Before submitting, change the #SBATCH --array= line to = the number of sample .fastq.gz you are working with 
 ```
 sbatch align.sh
 ```
