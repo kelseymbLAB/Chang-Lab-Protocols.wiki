@@ -23,7 +23,7 @@ Once the files are downloaded and the LGG_index is generated, submit the align.s
 sbatch align.sh
 ```
 
-Files will be dropped in the bowtie2_output directory. CP your .gtf file into this directory and CD into it. Now generate your feature count table. -a denotes 
+Files will be dropped in the bowtie2_output directory. CP your .gtf file into this directory and CD into it. Now generate your feature count table. -a denotes annotation file, -o is th e output file you're generating, -T is threads, -p says that they're paired end reads, -B indicates that both reads must align, -C exlcudes chimeric reads, -t denotes feature type, and -g says how to group features
 ```
 featureCounts \
   -a genomic.gtf \
