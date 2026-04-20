@@ -34,3 +34,43 @@ featureCounts \
   -g gene_id \
   *.bam
 ```
+
+Now that we have a featureCounts file, we need to turn it into a count matrix. Download the LGG_featureCounts.txt locally and open RStudio (alternatively, open an interactive R session in the HPC if you'd prefer to continue working there)
+
+Once in RStudio, read the table
+```
+setwd('/your/wd/here')
+library(DESeq2)
+
+counts <- read.delim("LGG_featureCounts.txt",
+                     comment.char = "#",
+                     check.names = FALSE)
+
+head(counts)
+```
+
+The table has additional info, so lets create a df only containing the counts
+```
+count_matrix <- counts[, 7:ncol(counts)]
+rownames(count_matrix) <- counts$Geneid
+
+head(count_matrix)
+dim(count_matrix)
+```
+
+The sample names are probably long, so its best to shorten them to something more understandable. You can do this by changing the colnames in consecutive order to a vector of names.
+```
+colnames(count_matrix) <- c("RPMI_1", "RPMI_2", "RPMI_3",
+                            "YAMC_1", "YAMC_2", "YAMC_3")
+```
+
+Now generate your metadata. My data only has one important condition, so I only need to make one column. If you have other conditions, just generate additional columns that match up with each sample. Alternatively. you can take your metadata from an .xlsx, convert to .csv, and open as a df as long as SampleIDs are rows and columns are conditions.
+```
+coldata <- data.frame(
+  row.names = colnames(count_matrix),
+  media = c("RPMI", "RPMI", "RPMI",
+                "YAMC", "YAMC", "YAMC")
+)
+
+coldata
+```
