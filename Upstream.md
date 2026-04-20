@@ -74,3 +74,54 @@ coldata <- data.frame(
 
 coldata
 ```
+
+Generate your DESeq object from your data. The 'design = ~' arguement is used to explain how the gene counts depend on the variables in your metadata. design = ~ variable1 + variable2 + variable3 etc includes multiple variables, while you can use design = variable1:variable2 to include the interaction between variables
+```
+deMat <- DESeqDataSetFromMatrix(countData = count_matrix,
+                                colData = coldata,
+                                design = ~ media)
+```
+
+Remove gene rows with minimal information, i.e. counts less than 10, for a minimal number of samples. Choose a minimal number of samples by identifying your smallest group size. There are 4 samples in each of my groups, so I picked 4.
+```
+nrow(deMat)
+smallestGroupSize <- 4
+keep <- rowSums(counts(deMat) >= 10) >= smallestGroupSize
+deMat <- deMat[keep,]
+nrow(deMat)
+```
+
+Set your reference condition as the control
+```
+deMat$media <- relevel(deMat$media, ref = "RPMI")
+```
+
+Run DESeq2
+```
+deMat <- DESeq(deMat)
+```
+
+Extract results, order them based on p-value, and inspect
+```
+res <- results(deMat)
+res <- res[order(res$padj), ]
+head(res)
+summary(res)
+```
+
+Save results as df
+```
+res_df <- as.data.frame(res)
+res_df$Geneid <- rownames(res_df)
+
+write.csv(res_df, "Your_Results_Title.csv", row.names = FALSE)
+```
+
+Now on to the fun part, visualization!
+
+Use Variance Stabilizing Transformation for count normalization. Blind should = False to utilize the experimental design (aka design =). Then plot your PCA.
+```
+vsd <- vst(deMat, blind = FALSE)
+
+plotPCA(vsd, intgroup = "media")
+```
