@@ -123,5 +123,18 @@ Use Variance Stabilizing Transformation for count normalization. Blind should = 
 ```
 vsd <- vst(deMat, blind = FALSE)
 
-plotPCA(vsd, intgroup = "media")
+pca_data <- plotPCA(vsd, intgroup = "media", returnData = TRUE)
+percentVar <- round(100 * attr(pca_data, "percentVar"))
+
+p <- ggplot(pca_data, aes(PC1, PC2, color = media, label = name)) +
+  geom_point(size = 4) +
+  xlab(paste0("PC1: ", percentVar[1], "% variance")) +
+  ylab(paste0("PC2: ", percentVar[2], "% variance")) +
+  theme_classic()
+
+print(p)
 ```
+<img width="566" height="349" alt="image" src="https://github.com/user-attachments/assets/46b5fcd0-d977-4b89-8bc6-c79126bc8806" />
+
+
+
