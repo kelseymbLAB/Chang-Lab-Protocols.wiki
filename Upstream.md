@@ -15,8 +15,22 @@ First, we need to build a Bowtie2 index to allow Bowtie2 to quickly map our read
 bowtie2-build GCF_000026505.1_ASM2650v1_genomic.fna LGG_index
 ```
 
-We then need to download our sample data and arrange it to be read by the align script. The files will likely have the same sample name and then _1/_2 to denote t
-Once the LGG_index is generated, submit the align.sh script to Slurm to align the paired reads and generate .bam files. Before submitting, change the #SBATCH --array= line to = the number of sample .fastq.gz you are working with 
+We then need to download our sample data and arrange it to be read by the align script. The files will likely have the same sample name and then _1/_2 to denote pairs. Arrange sample names alphabetically for the script to run seamlessly.
+
+Once the files are downloaded and the LGG_index is generated, submit the align.sh script to Slurm to align the paired reads and generate .bam files. Before submitting, change the #SBATCH --array= line to = the number of sample .fastq.gz you are working with\
+
 ```
 sbatch align.sh
+```
+
+Files will be dropped in the bowtie2_output directory. CP your .gtf file into this directory and CD into it. Now generate your feature count table. -a denotes 
+```
+featureCounts \
+  -a genomic.gtf \
+  -o LGG_featureCounts.txt \
+  -T 8 \
+  -p -B -C \
+  -t gene \
+  -g gene_id \
+  *.bam
 ```
