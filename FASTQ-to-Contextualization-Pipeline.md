@@ -117,6 +117,32 @@ res_df$Geneid <- rownames(res_df)
 write.csv(res_df, "Your_Results_Title.csv", row.names = FALSE)
 ```
 
+Normalize the counts and save as a file
+```
+norm_counts <- counts(deMat, normalized = TRUE)
+write.csv(norm_counts, "LGG_normalized_counts.csv")
+```
+
+And finally make separate average expression profiles for each condition:
+```
+RPMI_expr <- rowMeans(norm_counts[, coldata$condition == "RPMI"])
+YAMC_expr <- rowMeans(norm_counts[, coldata$condition == "YAMC"])
+
+expr_by_condition <- data.frame(
+  Geneid = rownames(norm_counts),
+  RPMI = RPMI_expr,
+  YAMC = YAMC_expr
+)
+
+write.csv(expr_by_condition, "LGG_expression_by_condition.csv", row.names = FALSE)
+```
+
+We are now done with R for a long time!! Woohoo! Clear your brain and switch to python, as we are now about to map the model genes to our annotated genes.
+
+# Mapping
+
+You must first identify the common IDs between the model and .gtf file. I built a bridge to go from the .gtf protein_id -> 
+
 Now on to the fun part, visualization!
 
 Use Variance Stabilizing Transformation for count normalization. Blind should = False to utilize the experimental design (aka design =). Then plot your PCA.
