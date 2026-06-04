@@ -145,9 +145,16 @@ We are now done with R for a long time!! Woohoo! Clear your brain and switch to 
 Open Python and make sure your model, .gtf, and LGG_expression_by_condition.csv, and a list of the genes in your model that you pulled from the tabular copy are in your working directory. I named my list model_gene_table.csv. You must first identify the common IDs between the model and .gtf file. I built a bridge to go from the RNA-seq → protein_id (WP_...) → model refseq_id → model gene ID. This model contains refseq_id and KEGG_ID, so I am using both IDs for mapping to provide maximum coverage. I will first use refseq_ids and parse the .gtf to get the information important for mapping to the model, aka the protein_id.
 
 ```
+import cobra
+model = cobra.io.read_sbml_model("iGR413.xml")
+
+for g in list(model.genes)[:20]:
+    print(g.id)
+    
 import pandas as pd
 import re
 
+#generate mapping table by loading in mapping file and grabbing protein_id
 genes = {}
 cds = {}
 
@@ -191,14 +198,13 @@ mapping = pd.DataFrame(rows)
 
 print(mapping.head())
 
+#load and inspect expression table generated in R
 expr = pd.read_csv("LGG_expression_by_condition.csv")
-
 expr_map = expr.merge(mapping, left_on="Geneid", right_on="gene_id", how="left")
-
 print(list(model.genes)[:10])
 
-model_table = pd.read_csv("model_gene_table.csv")
-
+#load in 'Gene List' sheet from iGR413 tabular copy then merge based on protein_id
+model_table = pd.read_csv("model_gene_list.csv") #414 rows
 expr_model = expr_map.merge(
     model_table[["Abbreviation", "refseq_id"]],
     left_on="protein_id",
@@ -207,14 +213,109 @@ expr_model = expr_map.merge(
 )
 
 expr_model = expr_model.rename(columns={"Abbreviation": "model_gene"})
-
 expr_model = expr_model.groupby("model_gene")[["RPMI", "YAMC"]].max()
+print(expr_model) #302 rows, missing 112 genes
 ```
-I got this output: expression data: 2561 genes
-model gene list: 414 genes
-expr_model: 302 matched model genes.
 
-112 genes were missing using refseq_ids, so I'm now going to map again using KEGG_IDs
+112 genes were missing using refseq_ids, so to check what genes are missing:
+```
+#check missing genes
+matched_genes = set(expr_model.index)
+all_model_genes = set(model_table["Abbreviation"])
+missing_model_genes = all_model_genes - matched_genes
+missing = model_table[
+    model_table["Abbreviation"].isin(missing_model_genes)
+]
+
+missing[["Abbreviation", "refseq_id", "kegg_id", "Description"]].head(30)
+missing["refseq_id"].isna().sum()
+missing["refseq_id"].eq("").sum()
+gtf_proteins = set(mapping["protein_id"].dropna())
+missing["refseq_in_gtf"] = missing["refseq_id"].isin(gtf_proteins)
+missing["refseq_in_gtf"].value_counts()
+
+
+expr_geneids = set(expr["Geneid"])
+
+missing["refseq_in_expression"] = missing["refseq_id"].isin(expr_geneids)
+
+missing["refseq_in_expression"].value_counts()
+```
+
+I can map more if i use KEGG_IDs, so you can go back in and merge the maps.
+
+```
+#change mapping function to look for old_locus_tag (KEGG tag)
+rows = []
+
+with open("genomic.gtf") as f:
+    for line in f:
+        if line.startswith("#"):
+            continue
+
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) < 9:
+            continue
+
+        if parts[2] != "gene":
+            continue
+
+        attr_text = parts[8]
+
+        def get_attr(name):
+            m = re.search(rf'{name} "([^"]*)"', attr_text)
+            return m.group(1) if m else ""
+
+        rows.append({
+            "gene_id": get_attr("gene_id"),
+            "gene_name": get_attr("gene"),
+            "locus_tag": get_attr("locus_tag"),
+            "old_locus_tag": get_attr("old_locus_tag")
+        })
+
+mapping = pd.DataFrame(rows)
+
+mapping["kegg_from_old_locus"] = mapping["old_locus_tag"].apply(
+    lambda x: "lrh:" + x if x != "" else ""
+)
+
+mapping.head()
+
+#merge mapping file based on kegg_id
+expr_map = expr.merge(
+    mapping,
+    left_on="Geneid",
+    right_on="gene_id",
+    how="left"
+)
+
+#merge model to mapping file
+expr_model_kegg = expr_map.merge(
+    model_table[["Abbreviation", "kegg_id", "refseq_id", "Description"]],
+    left_on="kegg_from_old_locus",
+    right_on="kegg_id",
+    how="inner"
+)
+
+expr_model_kegg = expr_model_kegg.rename(columns={"Abbreviation": "model_gene"})
+expr_model_kegg_final = expr_model_kegg.groupby("model_gene")[["RPMI", "YAMC"]].max()
+
+print(expr_model_kegg_final.shape)
+expr_model_kegg_final.to_csv("LGG_expression_mapped_to_model_genes_KEGG.csv")
+gene_expr_RPMI = expr_model_kegg_final["RPMI"].to_dict()
+gene_expr_YAMC = expr_model_kegg_final["YAMC"].to_dict()
+mapping.to_csv("LGG_gene_mapping.csv", index=False)
+
+expr_map.to_csv("LGG_expression_with_mapping.csv", index=False)
+import json
+
+with open("gene_expr_RPMI.json", "w") as f:
+    json.dump(gene_expr_RPMI, f)
+
+with open("gene_expr_YAMC.json", "w") as f:
+    json.dump(gene_expr_YAMC, f)
+cobra.io.write_sbml_model(model, "LGG_model_with_annotations.xml")
+```
 
 
 
