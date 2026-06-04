@@ -141,7 +141,84 @@ We are now done with R for a long time!! Woohoo! Clear your brain and switch to 
 
 # Mapping
 
-You must first identify the common IDs between the model and .gtf file. I built a bridge to go from the .gtf protein_id -> 
+Open Python and make sure your model, .gtf, and LGG_expression_by_condition.csv, and a list of the genes in your model that you pulled from the tabular copy are in your working directory. I named my list model_gene_table.csv. You must first identify the common IDs between the model and .gtf file. I built a bridge to go from the RNA-seq → protein_id (WP_...) → model refseq_id → model gene ID. This model contains refseq_id and KEGG_ID, so I am using both IDs for mapping to provide maximum coverage. I will first use refseq_ids and parse the .gtf to get the information important for mapping to the model, aka the protein_id.
+
+```
+import pandas as pd
+import re
+
+genes = {}
+cds = {}
+
+with open("genomic.gtf") as f:
+    for line in f:
+        if line.startswith("#"):
+            continue
+
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) < 9:
+            continue
+
+        feature = parts[2]
+        attr_text = parts[8]
+
+        def get_attr(name):
+            m = re.search(rf'{name} "([^"]*)"', attr_text)
+            return m.group(1) if m else ""
+
+        if feature == "gene":
+            locus = get_attr("locus_tag")
+            genes[locus] = {
+                "gene_id": get_attr("gene_id"),
+                "locus_tag": locus
+            }
+
+        if feature == "CDS":
+            locus = get_attr("locus_tag")
+            cds[locus] = {
+                "protein_id": get_attr("protein_id")
+            }
+
+rows = []
+
+for locus in genes:
+    row = genes[locus].copy()
+    row.update(cds.get(locus, {"protein_id": ""}))
+    rows.append(row)
+
+mapping = pd.DataFrame(rows)
+
+print(mapping.head())
+
+expr = pd.read_csv("LGG_expression_by_condition.csv")
+
+expr_map = expr.merge(mapping, left_on="Geneid", right_on="gene_id", how="left")
+
+print(list(model.genes)[:10])
+
+model_table = pd.read_csv("model_gene_table.csv")
+
+expr_model = expr_map.merge(
+    model_table[["Abbreviation", "refseq_id"]],
+    left_on="protein_id",
+    right_on="refseq_id",
+    how="inner"
+)
+
+expr_model = expr_model.rename(columns={"Abbreviation": "model_gene"})
+
+expr_model = expr_model.groupby("model_gene")[["RPMI", "YAMC"]].max()
+```
+I got this output: expression data: 2561 genes
+model gene list: 414 genes
+expr_model: 302 matched model genes.
+
+112 genes were missing using refseq_ids, so I'm now going to map again using KEGG_IDs
+
+
+
+
+
 
 Now on to the fun part, visualization!
 
