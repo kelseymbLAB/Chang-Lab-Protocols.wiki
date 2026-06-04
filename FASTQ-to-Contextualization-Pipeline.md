@@ -10,6 +10,7 @@ To begin this pipeline, you must have the following files downloaded to the same
 _This pipeline was built to utilize an HPC with Slurm and Bowtie2 installed. Bowtie2 was utilized for this pipeline because it is splice-unaware._
 
 
+# Alignment
 First, we need to build a Bowtie2 index to allow Bowtie2 to quickly map our reads. The .fna file you downloaded contains the genomic sequence used for this process.
 ```
 bowtie2-build GCF_000026505.1_ASM2650v1_genomic.fna LGG_index
@@ -34,7 +35,7 @@ featureCounts \
   -g gene_id \
   *.bam
 ```
-
+# DESeq Object
 Now that we have a featureCounts file, we need to turn it into a count matrix. Download the LGG_featureCounts.txt locally and open RStudio (alternatively, open an interactive R session in the HPC if you'd prefer to continue working there)
 
 Once in RStudio, read the table
