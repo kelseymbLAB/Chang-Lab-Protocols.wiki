@@ -35,7 +35,7 @@ featureCounts \
   -g gene_id \
   *.bam
 ```
-# Expression 
+# Average Expression Profiling
 Now that we have a featureCounts file, we need to turn it into a count matrix. Download the LGG_featureCounts.txt locally and open RStudio (alternatively, open an interactive R session in the HPC if you'd prefer to continue working there)
 
 Once in RStudio, read the table
