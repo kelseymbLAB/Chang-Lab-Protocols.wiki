@@ -342,10 +342,10 @@ import numpy as np
 
 model = cobra.io.read_sbml_model("iGR413.xml")
 
-with open("gene_expr_new_RPMI.json") as f:
+with open("gene_expr_RPMI.json") as f:
     gene_expr_RPMI = json.load(f)
 
-with open("gene_expr_new_YAMC.json") as f:
+with open("gene_expr_YAMC.json") as f:
     gene_expr_YAMC = json.load(f)
 
 expr_df = pd.DataFrame({
@@ -408,16 +408,16 @@ def find_group_end(l):
     go = True
     
     while go:
-	if len(pos_open)==1 or i==len(pos_close)-1:
-            go = False
-        else:
-            q_pos = pos_close[i]
-            if pos_open[1]>q_pos:
-                go=False
-            else:
-                pos_open.pop(1)
-                i+=1
-                go=True
+       if len(pos_open)==1 or i==len(pos_close)-1:
+           go = False
+       else:
+           q_pos = pos_close[i]
+           if pos_open[1]>q_pos:
+               go=False
+           else:
+               pos_open.pop(1)
+               i+=1
+               go=True
     
     group_end = pos_close[i]
     return group_end
@@ -460,7 +460,7 @@ def eval_gpr(gpr_list,vals):
             # Stop recursion if no more operations left  
             return gene_val
     else:
-	gene_val = vals[gpr_list[0]]
+        gene_val = vals[gpr_list[0]]
     op = gpr_list[1]
     remain = gpr_list[2:]
 
@@ -547,26 +547,152 @@ rxn_scores.to_csv('rxn_scores.csv')
 
 ```
 
+We can proceed to GIMME
 
-
-Now on to the fun part, visualization!
-
-Use Variance Stabilizing Transformation for count normalization. Blind should = False to utilize the experimental design (aka design =). Then plot your PCA.
+# GIMME
+IMPORTANT: You MUST set_dm and save a new .xml before running GIMME. To do this with RPMI:
 ```
-vsd <- vst(deMat, blind = FALSE)
-
-pca_data <- plotPCA(vsd, intgroup = "media", returnData = TRUE)
-percentVar <- round(100 * attr(pca_data, "percentVar"))
-
-p <- ggplot(pca_data, aes(PC1, PC2, color = media, label = name)) +
-  geom_point(size = 4) +
-  xlab(paste0("PC1: ", percentVar[1], "% variance")) +
-  ylab(paste0("PC2: ", percentVar[2], "% variance")) +
-  theme_classic()
-
-print(p)
+import set_dm_usage_RPMI.py
+set_dm(model, 'RPMI')
+write_sbml_model(model, "iGRupdate.xml")
 ```
-<img width="566" height="349" alt="image" src="https://github.com/user-attachments/assets/46b5fcd0-d977-4b89-8bc6-c79126bc8806" />
 
+Now open MATLAB and make sure you have your model in the correct media and your rxn_scores.csv in your working directory.
+```
+addpath(genpath('/path/to/cobratoolbox'))
+addpath('/path/to/matlab/in/gurobi/folder') %%mine is addpath('/Library/gurobi1302/macos_universal2/matlab')
 
+initCobraToolbox(false)
+
+changeCobraSolver('gurobi','LP')
+changeCobraSolver('gurobi','MILP')
+
+%% Load model
+
+model = readCbModel('iGRupdate.xml');
+
+model.c(:) = 0;
+model = changeObjective(model, 'curated_biomass');
+
+%% Load reaction score file
+
+T = readtable('rxn_scores.csv');
+
+scoreRxns = string(T{:,1});
+scoreVals = T.score;
+
+% IMPORTANT:
+% Empty GPR means no expression evidence, not zero expression.
+% GIMME paper treats missing data as unpenalized.
+emptyGPR = cellfun(@isempty, T.gpr);
+scoreVals(emptyGPR) = NaN;
+
+%% Map scores to model.rxns
+
+rxnScores = nan(length(model.rxns),1);
+
+for i = 1:length(model.rxns)
+    idx = find(scoreRxns == string(model.rxns{i}));
+
+    if ~isempty(idx)
+        rxnScores(i) = scoreVals(idx(1));
+    end
+end
+
+fprintf('Model reactions: %d\n', length(model.rxns));
+fprintf('Reactions with expression scores: %d\n', sum(~isnan(rxnScores)));
+fprintf('Reactions treated as missing/unpenalized: %d\n', sum(isnan(rxnScores)));
+
+%% Threshold sweep
+
+thresholds = linspace(0, 2, 50);
+
+nRxns = zeros(length(thresholds),1);
+growth = zeros(length(thresholds),1);
+totalInconsistency = zeros(length(thresholds),1);
+maxFlux = zeros(length(thresholds),1);
+
+for i = 1:length(thresholds)
+
+    t = thresholds(i);
+
+    % Missing data gets score = threshold, so penalty = 0
+    scoresTmp = rxnScores;
+    scoresTmp(isnan(scoresTmp)) = t;
+
+    % Run GIMME
+    tissueModel = GIMME(model, scoresTmp, t);
+
+    % FBA
+    sol = optimizeCbModel(tissueModel);
+
+    nRxns(i) = length(tissueModel.rxns);
+    growth(i) = sol.f;
+    maxFlux(i) = max(abs(sol.x));
+
+    % Map scores to retained reactions
+    [tf, loc] = ismember(tissueModel.rxns, model.rxns);
+
+    tissueScores = nan(length(tissueModel.rxns),1);
+    tissueScores(tf) = scoresTmp(loc(tf));
+
+    % Paper-based inconsistency coefficient
+    c = max(0, t - tissueScores);
+    c(isnan(c)) = 0;
+
+    % Total inconsistency = sum c_i * |v_i|
+    totalInconsistency(i) = sum(c .* abs(sol.x), 'omitnan');
+
+    fprintf('Threshold %.3f: rxns = %d, growth = %.6f, maxFlux = %.6f, inconsistency = %.6f\n', ...
+        t, nRxns(i), growth(i), maxFlux(i), totalInconsistency(i));
+
+end
+```
+
+Once you have completed the threshold sweep, we need to determine what the right threshold is. Generate the following figures and inspect them.
+```
+figure;
+plot(thresholds, nRxns, '-o');
+xlabel('GIMME threshold');
+ylabel('Number of reactions');
+title('Reactions vs threshold');
+grid on;
+
+figure;
+plot(thresholds, growth, '-o');
+xlabel('GIMME threshold');
+ylabel('Growth');
+title('Growth vs threshold');
+grid on;
+
+figure;
+plot(thresholds, totalInconsistency, '-o');
+xlabel('GIMME threshold');
+ylabel('Total inconsistency score');
+title('Inconsistency score');
+grid on;
+```
+
+The right threshold should cut the minimum amount of reactions while maintaining high or stable growth and a minimized inconsistency score. Once you have determined your threshold, set it and save your model.
+```
+threshold = YourNumberHere;
+
+scoresFinal = rxnScores;
+scoresFinal(isnan(scoresFinal)) = threshold;
+
+RPMI_GIMME_model = GIMME(model, scoresFinal, threshold);
+
+solFinal = optimizeCbModel(RPMI_GIMME_model);
+
+fprintf('\nFinal RPMI GIMME model\n');
+fprintf('Threshold: %.2f\n', threshold);
+fprintf('Reactions: %d\n', length(RPMI_GIMME_model.rxns));
+fprintf('Growth: %.6f\n', solFinal.f);
+
+save('RPMI_GIMME_model.mat', 'RPMI_GIMME_model')
+
+writeCbModel(RPMI_GIMME_model, ...
+    'format', 'sbml', ...
+    'fileName', 'RPMI_GIMME_model.xml');
+```
 
