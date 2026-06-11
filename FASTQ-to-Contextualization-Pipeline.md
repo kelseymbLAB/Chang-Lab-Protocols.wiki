@@ -24,7 +24,7 @@ Once the files are downloaded and the LGG_index is generated, submit the align.s
 sbatch align.sh
 ```
 
-Files will be dropped in the bowtie2_output directory. CP your .gtf file into this directory and CD into it. Now generate your feature count table. -a denotes annotation file, -o is th e output file you're generating, -T is threads, -p says that they're paired end reads, -B indicates that both reads must align, -C exlcudes chimeric reads, -t denotes feature type, and -g says how to group features
+Files will be dropped in the bowtie2_output directory. CP your .gtf file into this directory and CD into it. Now generate your feature count table. -a denotes annotation file, -o is the output file you're generating, -T is threads, -p says that they're paired end reads, -B indicates that both reads must align, -C excludes chimeric reads, -t denotes feature type, and -g says how to group features
 ```
 featureCounts \
   -a genomic.gtf \
@@ -138,7 +138,7 @@ expr_by_condition <- data.frame(
 write.csv(expr_by_condition, "LGG_expression_by_condition.csv", row.names = FALSE)
 ```
 
-We are now done with R for a long time!! Woohoo! Clear your brain and switch to python, as we are now about to map the model genes to our annotated genes.
+We are now done with R. Clear your brain and switch to python, as we are now about to map the model genes to our annotated genes.
 
 # Mapping
 
@@ -217,7 +217,7 @@ expr_model = expr_model.groupby("model_gene")[["RPMI", "YAMC"]].max()
 print(expr_model) #302 rows, missing 112 genes
 ```
 
-112 genes were missing using refseq_ids, so to check what genes are missing:
+112 genes were missing using protein_ids, so to check what genes are missing:
 ```
 #check missing genes
 matched_genes = set(expr_model.index)
@@ -317,8 +317,235 @@ with open("gene_expr_YAMC.json", "w") as f:
 cobra.io.write_sbml_model(model, "LGG_model_with_annotations.xml")
 ```
 
+# Score Reactions
 
+To generate our reaction scores, we are going to use portions of Juan's script.
+```
+from itertools import chain
+from statistics import stdev
+import re
+import warnings
+# Import visualization modules
+import seaborn as sns
+import matplotlib.pyplot as plt
+# Modeling
+from optlang.symbolics import Zero
+from cobra.util.solver import add_cons_vars_to_problem
+from cobra import Reaction, Metabolite
+from cobra.medium.annotations import excludes, sbo_terms
+from cobra.medium import is_boundary_type
+from optlang.symbolics import Zero
+from cobra.flux_analysis.variability import flux_variability_analysis
+from cobra.flux_analysis.loopless import loopless_solution
+import json
+import numpy as np
 
+model = cobra.io.read_sbml_model("iGR413.xml")
+
+with open("gene_expr_new_RPMI.json") as f:
+    gene_expr_RPMI = json.load(f)
+
+with open("gene_expr_new_YAMC.json") as f:
+    gene_expr_YAMC = json.load(f)
+
+expr_df = pd.DataFrame({
+    "RPMI": gene_expr_RPMI,
+    "YAMC": gene_expr_YAMC
+})
+
+expr_df = expr_df.apply(pd.to_numeric, errors="coerce")
+
+expr_log2 = np.log2(expr_df + 1)
+
+def calc_gene_score(df):
+    """
+    Calculates the gene scores in a dataframe
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        dataframe that contains the expression data.
+    axis : int
+        the axis where the gene labels are.
+
+    Returns
+    -------
+    gc_df : pd.DataFrame
+        Dataframe where the expression data is transformed to gene scores.
+
+    """
+    df_c = df.copy()
+    t_bounds = df_c.unstack().quantile([0.25,0.75])
+    df_t = df_c.mean(axis=1)
+    df_t.mask(df_t<t_bounds[0.25],t_bounds[0.25],inplace=True)
+    df_t.mask(df_t>t_bounds[0.75],t_bounds[0.75],inplace=True)
+
+    df_c = df_c.div(df_t,axis=0) + 1
+    gc_df = np.log10(df_c) * 5
+    gc_df = gc_df.mean(axis=1)
+    return gc_df
+
+def find_group_end(l):
+    """
+    This function finds the closing parenthesis for the open parenthesis present
+    in the 0th position in the given list
+    
+    Parameters
+    -------------
+    l : list
+        List representation of a GPR. The 0th item must contain a parenthesis
+    
+    Returns
+    -------------
+    group_end : int
+        Position of the closing parenthesis.
+    
+    """
+    pos_open = [i for i,j in enumerate(l) if "(" in j]
+    pos_close = [i for i,j in enumerate(l) if ")" in j]
+    
+    i = 0
+    go = True
+    
+    while go:
+	if len(pos_open)==1 or i==len(pos_close)-1:
+            go = False
+        else:
+            q_pos = pos_close[i]
+            if pos_open[1]>q_pos:
+                go=False
+            else:
+                pos_open.pop(1)
+                i+=1
+                go=True
+    
+    group_end = pos_close[i]
+    return group_end
+
+def eval_gpr(gpr_list,vals):
+    """
+    Recursive function
+    
+    Compares the expression of the first gene in the list against the expression
+    of all the genes after.
+
+    Parameters
+    ----------
+    gpr_list : list
+        list representation of a reaction's gene protein rule. gpr must be 
+        a non empty list
+    vals : dict
+        dictionary where the keys are the genes present in the GPR and the 
+        values are their corresponding gene expression.
+
+    Returns
+    -------
+    res : float
+        Evaluated comparison of the given gene gpr_list
+    """
+    # Enforce that gpr_list must be not empty
+    if len(gpr_list)==0:
+        raise Exception("Empty list was given")
+        
+    # If the first value has a parenthesis then gene val is the result of one
+    # run of the recursive gpr_eval
+    if "(" in gpr_list[0]: # Perform recursion inside parenthesis first
+        group_end = find_group_end(gpr_list) # Find the closing parenthesis
+                                            # corresponding to the first open pa>
+        group = gpr_list[1:group_end] # Group and evaluate gpr inside parenthesis
+        gene_val = eval_gpr(group,vals)
+        gpr_list = gpr_list[group_end:] # Find what remains after the closing
+                                        # parenthesis
+        if "or" not in gpr_list and "and" not in gpr_list: 
+            # Stop recursion if no more operations left  
+            return gene_val
+    else:
+	gene_val = vals[gpr_list[0]]
+    op = gpr_list[1]
+    remain = gpr_list[2:]
+
+    # Break recursion if only one value remains
+    if len(remain)==1:
+        remain_val = vals[remain[0]]
+        if op=="or":
+            return max(gene_val,remain_val)
+        elif op=="and":
+            return min(gene_val,remain_val)
+        else:
+            raise Exception("unrecognized operation")
+            
+    # Otherwise start/continue recursion
+    if op=="or":
+        res = max(gene_val,eval_gpr(remain,vals))
+    elif op=="and":
+        res = min(gene_val,eval_gpr(remain,vals))
+    else:
+        raise Exception("unrecognized operation")
+    return res
+
+def calc_rxn_score(score,model):
+    """
+    Calculates the evidence score of a all reactions in the model
+    
+    This function will loop through all the reactions in the given model, and 
+    find the associated genes. Then, it will find the scores associated with the
+    genes. If a gene does not have a score, it will be given score=0. If a 
+    gene does have a score but the score is 0, it will be given score=-1e-6. If
+    a reaction does not have any genes, it will be given score=0
+    
+    Reaction evidence will be calculated using the eval_gpr function
+
+    Parameters
+    ----------
+    score : pd.Series
+        Series containing the scores for all genes.
+    model : cobra.core.Model
+        Recon
+
+    Returns
+    -------
+    rxn_scores : pd.DataFrame
+        Dataframe containing the reactions, their GPRs,  and the evidence score.
+
+    """
+# Intiate the output dataframe
+    rxns = model.reactions.list_attr("id")
+    rxn_scores = pd.DataFrame(index=rxns,columns=["gpr","score"])
+    # Change score=0 into score=-1e-6
+    new_score = {str(i):(j if j!=0 else -1e-6) for i,j in score.items()}
+    # loop through every reaction
+    for rxn in rxns:
+        # Find the genes and the gpr
+        rxn_object = model.reactions.get_by_id(rxn)
+        genes = [i.id for i in rxn_object.genes]
+        rxn_sc = 0
+        # Only evaluate GPRs if there are multiple genes
+        if len(genes)>1:
+            # Find the scores associated with the rxn genes
+            gene_vals = {i:new_score.get(i,0) for i in genes}
+            gpr = rxn_object.gene_reaction_rule
+            rxn_scores.at[rxn,"gpr"] = gpr
+            gpr = re.sub(" \(|\("," \( ",gpr)
+            gpr = re.sub("\) |\)"," \) ",gpr)
+            gpr = gpr.strip()
+            gpr_list = gpr.split(" ")
+            gpr_list = [i for i in gpr_list if i!="" and i!=" "]
+            # print(f"gpr list is {gpr_list}")
+            rxn_sc = eval_gpr(gpr_list, gene_vals)
+        if len(genes)==1:
+            # If there is only one gene, get its value
+            g = genes[0]
+            gpr = rxn_object.gene_reaction_rule
+            rxn_scores.at[rxn,"gpr"] = gpr
+            rxn_sc = new_score.get(g,0)
+        rxn_scores.at[rxn,"score"] = rxn_sc
+    return rxn_scores
+
+gene_scores = calc_gene_score(expr_log2)
+rxn_scores = calc_rxn_score(gene_scores, model)
+rxn_scores.to_csv('rxn_scores.csv')
+
+```
 
 
 
