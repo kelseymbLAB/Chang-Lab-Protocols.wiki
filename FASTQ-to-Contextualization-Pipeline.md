@@ -110,7 +110,7 @@ head(res)
 summary(res)
 ```
 
-Save results as df
+Save results as df, you won't need these again, just good to have
 ```
 res_df <- as.data.frame(res)
 res_df$Geneid <- rownames(res_df)
@@ -118,7 +118,7 @@ res_df$Geneid <- rownames(res_df)
 write.csv(res_df, "Your_Results_Title.csv", row.names = FALSE)
 ```
 
-Normalize the counts and save as a file
+Normalize the counts and save as a file, again you won't need these but good to have
 ```
 norm_counts <- counts(deMat, normalized = TRUE)
 write.csv(norm_counts, "LGG_normalized_counts.csv")
@@ -146,7 +146,7 @@ Open Python and make sure your model, .gtf, and LGG_expression_by_condition.csv,
 
 ```
 import cobra
-model = cobra.io.read_sbml_model("iGR413.xml")
+model = cobra.io.read_sbml_model("iGR384.xml")
 
 for g in list(model.genes)[:20]:
     print(g.id)
@@ -203,7 +203,7 @@ expr = pd.read_csv("LGG_expression_by_condition.csv")
 expr_map = expr.merge(mapping, left_on="Geneid", right_on="gene_id", how="left")
 print(list(model.genes)[:10])
 
-#load in 'Gene List' sheet from iGR413 tabular copy then merge based on protein_id
+#load in 'Gene List' sheet from iGR384 tabular copy then merge based on protein_id
 model_table = pd.read_csv("model_gene_list.csv") #414 rows
 expr_model = expr_map.merge(
     model_table[["Abbreviation", "refseq_id"]],
@@ -340,7 +340,7 @@ from cobra.flux_analysis.loopless import loopless_solution
 import json
 import numpy as np
 
-model = cobra.io.read_sbml_model("iGR413.xml")
+model = cobra.io.read_sbml_model("iGR384.xml")
 
 with open("gene_expr_RPMI.json") as f:
     gene_expr_RPMI = json.load(f)
