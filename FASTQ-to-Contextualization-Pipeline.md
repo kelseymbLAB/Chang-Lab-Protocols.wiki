@@ -1,6 +1,6 @@
 Welcome to the FASTQ to Figure RNA-Seq analysis pipeline for the Chang Lab!
 
-This pipeline was built for Prokaryotic transcriptomic analysis using data from the (insert citation here) paper on LGG, and SRA data found at  https://www.ncbi.nlm.nih.gov/sra/PRJNA907027. If you're using a different Prokaryote, just switch out the reference files to your microbe of interest. Download the .dna here: https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000026505.1/
+This pipeline was built for Prokaryotic transcriptomic analysis using data from the (insert citation here) paper on LGG, and SRA data found at  https://www.ncbi.nlm.nih.gov/sra/PRJNA907027. If you're using a different Prokaryote, just switch out the reference files to your microbe of interest. Download the .fna here: https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000026505.1/
 
 To begin this pipeline, you must have the following files downloaded to the same directory:
 * **Reference genome FASTA .fna**
