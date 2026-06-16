@@ -1,1 +1,0 @@
-Hello! Here you will find all of the files and data needed for the FASTQ to Contextualization Pipeline.
